@@ -1,0 +1,33 @@
+/* Sign-in screen, header user chip and sync banner. Same REDS green on black as the app. */
+#auth{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:16px;
+  background:#050605 radial-gradient(rgba(255,255,255,.06) 1px,transparent 1.2px) 0 0/24px 24px}
+#auth[hidden]{display:none}
+.au-box{width:min(400px,100%);background:#0f1311;border:1px solid #2d3530;border-radius:14px;padding:26px 24px 22px;color:#eef2ef}
+.au-brand{display:flex;align-items:center;gap:12px;margin-bottom:22px}
+.au-brand img{height:22px;width:auto}
+.au-brand span{font:700 15px "Chakra Petch",sans-serif;letter-spacing:.14em;color:#0bdb53}
+.au-box h1{font:600 26px/1.1 "Chakra Petch",sans-serif;margin:0 0 6px}
+.au-sub{color:#a2aba6;margin:0 0 18px;font-size:14px}
+.au-box label{display:block;font-size:12px;color:#a2aba6;margin:12px 0 5px}
+.au-box input{width:100%;height:44px;border:1px solid #2d3530;border-radius:9px;background:#070908;padding:0 12px;font-size:16px;color:#eef2ef}
+.au-box input:focus{outline:2px solid #0bdb53;outline-offset:0;border-color:#0bdb53}
+.au-pri{width:100%;height:44px;margin-top:18px;border:0;border-radius:9px;background:#0bdb53;color:#050605;font-weight:600;font-size:15px}
+.au-pri:disabled{opacity:.6}
+.au-link{display:block;margin:14px auto 0;border:0;background:none;color:#a2aba6;font-size:13px;text-decoration:underline}
+.au-link:hover{color:#eef2ef}
+.au-msg{margin:12px 0 0;padding:10px 12px;border-radius:8px;font-size:13px}
+.au-msg.err{background:#2a1110;color:#ffb3ab}
+.au-msg.ok{background:#0d1a12;color:#b6f5c9}
+
+.who{flex:none;display:flex;align-items:center;gap:10px;margin-left:10px;padding-left:12px;border-left:1px solid #1d221f;font-size:12.5px;color:#a2aba6;white-space:nowrap}
+.who[hidden]{display:none}
+.who .sv.ok{color:#0bdb53}
+.who .sv.bad{color:#ff8a8a;font-weight:600}
+.who button{height:30px;padding:0 10px;border:1px solid #3a433d;border-radius:8px;background:none;color:#eef2ef;font-size:12px}
+.who button:hover{border-color:#0bdb53}
+@media(max-width:900px){.who .em{display:none}}
+
+#sync-banner{flex:none;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px 12px;padding:10px 14px;
+  background:#fff;color:#050605;font-size:13.5px;font-weight:500;text-align:center}
+#sync-banner[hidden]{display:none}
+#sync-banner button{height:30px;padding:0 12px;border:0;border-radius:7px;background:#050605;color:#0bdb53;font-weight:600}
