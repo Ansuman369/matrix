@@ -5,6 +5,8 @@ Map · Analyze · Track · Route · Integrate · Xperience — the REDS console 
 **Stack:** Vite (static site) · Supabase (email + password login, Postgres, live updates) · hosted on Vercel.
 Vercel only serves static files. Nothing in this project is Vercel-specific, so it can move to Cloudflare Pages or Netlify without code changes.
 
+**Local mode (free, no setup):** with no Supabase keys configured, the app runs in local mode — data saves in that browser's local storage on that device only (no sign-in, no server, nothing to pay for). Add the Supabase env vars below any time to switch to shared cloud sync with sign-in; no code change needed.
+
 ---
 
 ## Setup (about 15 minutes)

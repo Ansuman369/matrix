@@ -67,12 +67,37 @@ addEventListener('beforeunload', (e) => {
 
 $('#sign-out').addEventListener('click', async () => {
   if (sync?.hasUnsaved()) await sync.flush();
-  await supabase.auth.signOut();
+  if (supabase) await supabase.auth.signOut();
   location.reload();
 });
 
+const LOCAL_KEY = 'matrix-reds-local-v1';
+
+function bootLocal() {
+  if (started) return;
+  started = true;
+  hideAuth();
+  let state = null;
+  try { state = JSON.parse(localStorage.getItem(LOCAL_KEY)); } catch { /* start fresh */ }
+  const persist = (S) => {
+    setStatus('saving');
+    try {
+      localStorage.setItem(LOCAL_KEY, JSON.stringify(S));
+      setStatus('saved');
+    } catch (e) {
+      setStatus('error', e.message || String(e));
+    }
+  };
+  $('#who-email').textContent = 'Local mode';
+  $('#who').hidden = false;
+  const out = $('#sign-out');
+  if (out) out.style.display = 'none';
+  startApp({ state, persist });
+  setStatus('saved');
+}
+
 if (!configured) {
-  showMessage('Setup needed', 'VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY are missing. Add them in Vercel → Project → Settings → Environment Variables (or .env.local for local work), then redeploy.');
+  bootLocal();
 } else {
   supabase.auth.onAuthStateChange((event, session) => {
     if (event === 'PASSWORD_RECOVERY') {
