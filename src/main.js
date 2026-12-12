@@ -4,6 +4,7 @@ import { showSignIn, showNewPassword, showMessage, hideAuth } from './auth.js';
 import { createSync } from './sync.js';
 import { startApp } from './app.js';
 import { initAiMapper, openAiMapper } from './ai-mapper.js';
+import { openAdminPanel } from './admin.js';
 import './styles/ai.css';
 
 const $ = (s) => document.querySelector(s);
@@ -39,6 +40,13 @@ async function boot(user) {
   started = true;
   hideAuth();
   $('#who-email').textContent = user.email;
+
+  // Check admin role
+  const { data: profile } = await supabase.from('profiles').select('role').eq('id', user.id).maybeSingle();
+  const isAdmin = profile?.role === 'admin';
+  const adminBtn = $('#admin-panel');
+  if (isAdmin) { adminBtn.hidden = false; adminBtn.addEventListener('click', openAdminPanel); }
+
   $('#who').hidden = false;
 
   sync = createSync({
