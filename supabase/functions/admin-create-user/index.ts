@@ -5,7 +5,7 @@
 // Uses service_role key (server-only, never exposed to browser).
 //
 // Secrets (Supabase → Edge Functions → Secrets):
-//   SUPABASE_SERVICE_ROLE_KEY   required
+//   SERVICE_ROLE_KEY   required (service_role / sb_secret_... key)
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
@@ -43,8 +43,8 @@ Deno.serve(async (req) => {
     if (!['admin', 'member'].includes(role)) return json({ error: 'Role must be admin or member.' }, 400);
 
     // 4. Create user with service role (bypasses RLS, auto-confirms).
-    const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-    if (!serviceKey) return json({ error: 'SUPABASE_SERVICE_ROLE_KEY not set in function secrets.' }, 500);
+    const serviceKey = Deno.env.get('SERVICE_ROLE_KEY');
+    if (!serviceKey) return json({ error: 'SERVICE_ROLE_KEY not set in function secrets.' }, 500);
     const sbAdmin = createClient(Deno.env.get('SUPABASE_URL')!, serviceKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
