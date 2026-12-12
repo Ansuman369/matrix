@@ -3,6 +3,8 @@ import { supabase, configured } from './supabase.js';
 import { showSignIn, showNewPassword, showMessage, hideAuth } from './auth.js';
 import { createSync } from './sync.js';
 import { startApp } from './app.js';
+import { initAiMapper, openAiMapper } from './ai-mapper.js';
+import './styles/ai.css';
 
 const $ = (s) => document.querySelector(s);
 let started = false;
@@ -57,7 +59,7 @@ async function boot(user) {
     return;
   }
   setStatus('saved');
-  startApp({ state, persist: sync.persist });
+  startApp({ state, persist: sync.persist, onReady: initAiMapper, onAi: openAiMapper });
   sync.subscribe();
 }
 
@@ -67,37 +69,12 @@ addEventListener('beforeunload', (e) => {
 
 $('#sign-out').addEventListener('click', async () => {
   if (sync?.hasUnsaved()) await sync.flush();
-  if (supabase) await supabase.auth.signOut();
+  await supabase.auth.signOut();
   location.reload();
 });
 
-const LOCAL_KEY = 'matrix-reds-local-v1';
-
-function bootLocal() {
-  if (started) return;
-  started = true;
-  hideAuth();
-  let state = null;
-  try { state = JSON.parse(localStorage.getItem(LOCAL_KEY)); } catch { /* start fresh */ }
-  const persist = (S) => {
-    setStatus('saving');
-    try {
-      localStorage.setItem(LOCAL_KEY, JSON.stringify(S));
-      setStatus('saved');
-    } catch (e) {
-      setStatus('error', e.message || String(e));
-    }
-  };
-  $('#who-email').textContent = 'Local mode';
-  $('#who').hidden = false;
-  const out = $('#sign-out');
-  if (out) out.style.display = 'none';
-  startApp({ state, persist });
-  setStatus('saved');
-}
-
 if (!configured) {
-  bootLocal();
+  showMessage('Setup needed', 'VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY are missing. Add them in Vercel → Project → Settings → Environment Variables (or .env.local for local work), then redeploy.');
 } else {
   supabase.auth.onAuthStateChange((event, session) => {
     if (event === 'PASSWORD_RECOVERY') {

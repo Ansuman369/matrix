@@ -4,7 +4,7 @@
    and the estimate document embeds the logo from LOGO_DATA. */
 import LOGO_DATA from './assets/logo-data.js';
 
-export function startApp({state,persist}){
+export function startApp({state,persist,onReady,onAi}){
 
 /* ---------- shared ---------- */
 const KEY='matrix-reds-v6',DAY=864e5;
@@ -124,7 +124,11 @@ const seed=()=>{
 let S=state;
 if(!S||!S.lib||!S.products||!S.products.length)S=seed();
 if(!S.site)S.site={db:30000,df:1,spare:.25};
-const save=()=>persist(S);
+const SIG0=new Set(Object.keys(SIG));Object.assign(SIG,S.lib.sigs||{});S.lib.cx=S.lib.cx||[];
+const _save0=()=>persist(S);
+/* undo / redo: every save() records the state before it; edits within 0.7 s count as one step */
+let HU=[],HR=[],HL=null,HT=0;
+const save=()=>{const cur=JSON.stringify(S);if(HL===null){HL=cur}else if(cur!==HL){if(Date.now()-HT>700){HU.push(HL);if(HU.length>100)HU.shift()}HR=[];HL=cur;HT=Date.now()}_save0()};
 const gad=id=>S.lib.gadgets.find(g=>g.id===id);
 const prod=id=>S.products.find(p=>p.id===id);
 const pIndex=p=>S.products.indexOf(p)+1;
@@ -135,7 +139,7 @@ const cleanP=p=>{const before=p.map.wires.length;p.map.nodes=p.map.nodes.filter(
 const clean=()=>S.products.map(cleanP).some(Boolean);
 clean();
 const famOf=(p,w)=>SIG[portIn(p,w.a.n,w.a.p)?.sig]||'da';
-const cableOf=(p,w)=>{const q=portIn(p,w.a.n,w.a.p);if(!q||SIG[q.sig]==='wl')return null;const c=S.lib.cables[q.sig];if(!c)return null;const len=w.len||c.len;return{name:c.name,len,sig:q.sig,cost:Math.round(c.cost*len/(c.len||1))}};
+const cableOf=(p,w)=>{const q=portIn(p,w.a.n,w.a.p);if(!q||SIG[q.sig]==='wl')return null;const alt=w.cab&&(S.lib.cx||[]).find(x=>x.id===w.cab&&x.sig===q.sig),c=alt||S.lib.cables[q.sig];if(!c)return null;const len=w.len||c.len,auto=Math.round(c.cost*len/(c.len||1));return{name:w.cname||c.name,len,sig:q.sig,cost:w.cost!=null?Math.round(+w.cost):auto,auto,custom:!!(w.cname||w.cost!=null),cab:alt?alt.id:''}};
 const nodeName=(p,n)=>{const g=gad(n.gid),same=p.map.nodes.filter(x=>x.gid===n.gid);return g.name+(same.length>1?' '+String(same.indexOf(n)+1).padStart(2,'0'):'')};
 const nodeOf=(p,id)=>p.map.nodes.find(x=>x.id===id);
 const isCt=n=>gad(n.gid)?.cat==='Content';
@@ -362,7 +366,7 @@ function cardsFor(p,ox,oy,live){
     return cardHTML({...n,x:n.x+ox,y:n.y+oy},{live:true,state:st,sel:live&&M.multi.has(n.id),gapCount:G.filter(x=>x.n===n.id&&!x.w).length,dimFams:L,title:nodeName(p,n),masked:M.hideCat.has(gad(n.gid).cat)})}).join('');
 }
 function mapTabs(){
-  $('#m-tabs').innerHTML=`<button data-prod="all" aria-pressed="${S.cur==='all'}">Overview</button>`+S.products.map((p,i)=>{const g=gaps(p).length;return `<button data-prod="${p.id}" aria-pressed="${S.cur===p.id}"><b>${i+1}</b>${esc(p.name)}${g?`<span class="gp">${g}</span>`:''}</button>`}).join('')+`<button data-addprod="1" aria-label="Add a product">+</button>`;
+  $('#m-tabs').innerHTML=`<button data-prod="all" aria-pressed="${S.cur==='all'}">Overview</button>`+S.products.map((p,i)=>{const g=gaps(p).length;return `<button data-prod="${p.id}" aria-pressed="${S.cur===p.id}"><b>${i+1}</b>${esc(p.name)}${g?`<span class="gp">${g}</span>`:''}</button>`}).join('')+`<button data-addprod="1" aria-label="Add a product">+</button><button data-aimap="1" class="aib" title="Plan products from a requirements brief">✦ Build with AI</button>`;
   const cp=CUR();$('#m-tidy').setAttribute('aria-pressed',!!(cp&&cp.tidyOn));$('#m-mini').setAttribute('aria-pressed',!!(cp&&cp.allCol));$('#m-tidy').disabled=!cp;$('#m-mini').disabled=!cp;
   $('#m-cats').innerHTML=Object.keys(CAT).map(c=>`<button data-mask="${c}" aria-pressed="${!M.hideCat.has(c)}" title="${c}"><span class="sw" style="background:${CAT[c]}"></span><span class="lb">${c==='Electronic gadgets'?'Electronics':c}</span></button>`).join('')+info('Show or hide each category of gadget. Wires stay as set in the wire layers. Drag on empty space to select · Shift-click adds · Space-drag or scroll to pan · drag port to port to wire · double-click a card header to collapse it · drag a card’s corner to shrink it · press and hold a card for 1.5 s to delete it · zoom in for + ports.');
 }
@@ -410,9 +414,9 @@ function mapLib(){
   const layer=k=>{const f=FAM[k],ws=[];ps.forEach(q=>q.map.wires.filter(w=>famOf(q,w)===k).forEach(w=>ws.push([q,w])));const on=L.has(k);
     return `<div><button class="wl ${on?'on':''}" data-layer="${k}" aria-pressed="${on}" title="${f.d}"><span class="l" style="border-top:${f.dot?'3px dotted':'3px solid'} ${f.c}"></span><b>${f.n}</b><span class="c">${ws.length}</span></button>
     ${on?`<ul class="wls">${ws.length?ws.slice(0,60).map(([q,w])=>{const c=cableOf(q,w);return `<li><button ${p?`data-wire="${w.id}"`:`data-prod="${q.id}"`}>${c?esc(c.name)+' · '+c.len+' m':'Wireless link'}<small>${p?'':'P'+pIndex(q)+' · '}${esc(nodeName(q,nodeOf(q,w.a.n)))} → ${esc(nodeName(q,nodeOf(q,w.b.n)))}</small></button></li>`}).join(''):'<li class="none">None here</li>'}</ul>`:''}</div>`};
-  $('#m-lib').innerHTML=`<h3 class="hh">Gadgets ${info(p?`Tap a gadget to place it on Product ${pIndex(p)}.`:'Open a product to place gadgets.')}</h3>`+Object.keys(CAT).map(c=>{const gs=S.lib.gadgets.filter(g=>g.cat===c);if(!gs.length)return'';
-    return `<h3>${c}</h3>`+gs.map(g=>`<button class="item" data-place="${esc(g.id)}" ${p?'':'disabled style="opacity:.45"'}><span class="sw" style="background:${CAT[c]}"></span><span><b>${esc(g.name)}</b><small>${g.ports.length} ports · ${rs(g.cost)}</small></span></button>`).join('')}).join('')+
-    `<section class="wleg" aria-label="Wires and cables"><h3 class="hh" style="margin:0 0 4px">Wires and cables ${info('Click a wire type to see only those cables; click again to clear. Works with the category buttons on the map: cards can be hidden while their wires stay.')}${L.size?` <button class="clr" data-layer="all">Show all</button>`:''}</h3>${Object.keys(FAM).map(layer).join('')}</section>`;
+  $('#m-lib').innerHTML=`<button class="ailib" data-aimap="1">✦ Build map with AI<small>From a brief, PDF or Excel</small></button><h3 class="hh">Gadgets ${info(p?`Tap a gadget to place it on Product ${pIndex(p)}.`:'Open a product to place gadgets.')}</h3>`+Object.keys(CAT).map(c=>{const gs=S.lib.gadgets.filter(g=>g.cat===c),cn=c==='Electronic gadgets'?'Electronics':c;
+    return `<h3 class="mh">${c}<button class="madd" data-newg="${c}" title="Add a new ${cn} gadget to the Gallery">+ Add</button></h3>`+(gs.length?'':`<p class="mempty">No ${cn.toLowerCase()} gadgets yet.</p>`)+gs.map(g=>`<div class="mlrow"><button class="item" data-place="${esc(g.id)}" ${p?'':'disabled style="opacity:.45"'}><span class="sw" style="background:${CAT[c]}"></span><span><b>${esc(g.name)}</b><small>${g.cat==='Content'?(g.cm||[]).length+' measures':g.ports.length+' ports · '+rs(g.cost)}</small></span></button><button class="medit" data-edit="${esc(g.id)}" title="Edit ${esc(g.name)}" aria-label="Edit ${esc(g.name)}">✎</button></div>`).join('')}).join('')+
+    `<section class="wleg" aria-label="Wires and cables"><h3 class="hh" style="margin:0 0 4px">Wires and cables ${info('Click a wire type to see only those cables; click again to clear. Works with the category buttons on the map: cards can be hidden while their wires stay.')}${L.size?` <button class="clr" data-layer="all">Show all</button>`:''}</h3><button class="wcab" data-editcab="1" title="Edit default cable names, lengths and costs">✎ Edit cables</button>${Object.keys(FAM).map(layer).join('')}</section>`;
 }
 function loadPanel(p){
   const PM=powerModel(p),NM=netModel(p),sp=Math.round((S.site.spare??.25)*100);
@@ -446,7 +450,20 @@ function mapSide(){
     if(M.multi.size>1){const ns=[...M.multi].map(id=>nodeOf(p,id)).filter(Boolean);
       body=`<h2>${ns.length} cards selected</h2><ul class="gaplist">${ns.map(n=>`<li style="border-left-color:${CAT[gad(n.gid).cat]}"><b>${esc(nodeName(p,n))}</b><small>${rs(gad(n.gid).cost)}</small></li>`).join('')}</ul><div class="acts2"><button class="mbtn" data-colall="1">Collapse / expand</button><button class="mbtn" data-rmall="1">Remove ${ns.length} from map</button></div>`}
     else if(sel&&sel.startsWith('w:')){const w=p.map.wires.find(x=>x.id===sel.slice(2)),c=w&&cableOf(p,w);if(w){const pa=portIn(p,w.a.n,w.a.p),pb=portIn(p,w.b.n,w.b.p),L=c&&LIMIT[c.sig];
-      body=`<h2>${c?esc(c.name):'Wireless link'}</h2><p class="s">${esc(nodeName(p,nodeOf(p,w.a.n)))} · ${esc(pa.n)} → ${esc(nodeName(p,nodeOf(p,w.b.n)))} · ${esc(pb.n)}</p>${c?`<label for="m-len">Length (m)${L?` · limit ${L[0]} m`:''}</label><input id="m-len" type="number" min="0.5" step="0.5" inputmode="decimal" value="${c.len}"><p class="s" style="margin-top:8px">Cost at this length: <b style="color:var(--ink)">${rs(c.cost)}</b></p>`:''}<button class="mbtn" data-rmw="${w.id}">Remove wire</button>`}}
+      const na=nodeOf(p,w.a.n),nb=nodeOf(p,w.b.n),def=c&&S.lib.cables[c.sig];
+      const busy=(nid,pid)=>p.map.wires.some(x=>x!==w&&((x.a.n===nid&&x.a.p===pid)||(x.b.n===nid&&x.b.p===pid)));
+      const fits=(q,other)=>q.sig===other.sig||[q.sig,other.sig].every(s=>s==='Ethernet'||s==='PoE');
+      const opts=(n,dir,cur,other)=>portsOf(n).filter(q=>q.dir===dir&&fits(q,other)&&(q.id===cur||SIG[q.sig]==='wl'||!busy(n.id,q.id))).map(q=>`<option value="${esc(q.id)}" ${q.id===cur?'selected':''}>${esc(q.n)} · ${esc(q.sig)}</option>`).join('');
+      body=`<h2>${c?esc(c.name):'Wireless link'}</h2><p class="s">${esc(nodeName(p,na))} → ${esc(nodeName(p,nb))}</p>
+      <label for="m-wa">From · ${esc(nodeName(p,na))}</label><select id="m-wa">${opts(na,'out',w.a.p,pb)}</select>
+      <label for="m-wb">To · ${esc(nodeName(p,nb))}</label><select id="m-wb">${opts(nb,'in',w.b.p,pa)}</select>
+      ${c?`<label for="m-wcab">Cable type</label><select id="m-wcab"><option value="">${esc(def?.name||c.sig)} · default</option>${(S.lib.cx||[]).filter(x=>x.sig===c.sig).map(x=>`<option value="${esc(x.id)}" ${x.id===c.cab?'selected':''}>${esc(x.name)} · ${rs(x.cost)} / ${x.len} m</option>`).join('')}</select>
+      <label for="m-cname">Name on this wire (optional)</label><input id="m-cname" value="${esc(w.cname||'')}" placeholder="${esc(((S.lib.cx||[]).find(x=>x.id===c.cab)||def)?.name||'')}">
+      <div class="wrow"><div><label for="m-len">Length (m)${L?` · max ${L[0]}`:''}</label><input id="m-len" type="number" min="0.5" step="0.5" inputmode="decimal" value="${c.len}"></div>
+      <div><label for="m-wcost">Cost (₹)</label><input id="m-wcost" type="number" min="0" step="1" inputmode="decimal" value="${w.cost!=null?w.cost:''}" placeholder="${c.auto}"></div></div>
+      <p class="wdef">Leave cable and cost empty to use the default ${esc(c.sig)} cable (${esc(def?.name||'')}, ${rs(def?.cost||0)} per ${def?.len||1} m). <button data-editcab="1">Edit defaults</button></p>
+      <p class="s" style="margin-top:10px">This wire costs <b style="color:var(--ink)" id="m-wc">${rs(c.cost)}</b><span id="m-wcu">${c.custom?' · custom':''}</span></p>
+      <button class="mbtn" data-wreset="${w.id}" ${c.custom?'':'hidden'}>Use default cable</button> `:'<p class="s">Wireless: no cable to buy.</p>'}<button class="mbtn" data-rmw="${w.id}">Remove wire</button>`}}
     else if(sel&&sel.startsWith('x:')){const k=sel.slice(2),H=heads(p);
       body=k==='db'?`<h2>Main DB panel</h2><p class="s">${H.pw.map(x=>`${esc(nodeName(p,x.n))} · ${fmt(x.va)} VA`).join('<br>')}</p><button class="mbtn" data-prod="all">See it in the Overview</button>`:`<h2>Main server</h2><p class="s">${H.nw.map(x=>`${esc(nodeName(p,x.n))} · ${esc(x.q.n)}`).join('<br>')}</p><button class="mbtn" data-prod="all">See it in the Overview</button>`}
     else if(sel&&sel.startsWith('n:')&&isCt(nodeOf(p,sel.slice(2))||{gid:''})){const n=nodeOf(p,sel.slice(2)),g=gad(n.gid);
@@ -674,11 +691,11 @@ function galChecks(g){const out=[],pin=g.ports.filter(p=>p.dir==='in'&&SIG[p.sig
   if(!(g.cost>0)&&g.id!=='mains')out.push('No unit cost.');return out}
 const checksHTML=g=>{const c=galChecks(g);return c.length?c.map(x=>`<li>${esc(x)}</li>`).join(''):'<li class="ok">✓ Ready for Mapper</li>'};
 function galList(){const f=S.lib.gadgets.filter(g=>(g.name+' '+g.cat+' '+g.model).toLowerCase().includes(GA.q.toLowerCase()));
-  $('#g-list').innerHTML=`<div class="gtabs"><button data-gt="gadgets" aria-pressed="${GA.tab==='gadgets'}">Gadgets</button><button data-gt="cables" aria-pressed="${GA.tab==='cables'}">Cables</button></div>`+(Object.keys(CAT).map(c=>{const gs=f.filter(g=>g.cat===c);if(!gs.length)return'';
+  $('#g-list').innerHTML=(GA.back==='mapper'?`<button class="gbtn gback" data-backmap="1">← Back to Mapper</button>`:'')+`<div class="gtabs"><button data-gt="gadgets" aria-pressed="${GA.tab==='gadgets'}">Gadgets</button><button data-gt="cables" aria-pressed="${GA.tab==='cables'}">Cables</button></div>`+(Object.keys(CAT).map(c=>{const gs=f.filter(g=>g.cat===c);if(!gs.length)return'';
     return `<h3>${c}</h3>`+gs.map(g=>{const used=usedCount(g.id);return `<button class="item" data-pick="${esc(g.id)}" aria-current="${GA.tab==='gadgets'&&g.id===S.sel}"><span class="sw" style="background:${CAT[c]}"></span><span><b>${esc(g.name||'Untitled')}</b><small>${g.ports.length} ports${used?` · ${used} on maps`:''}</small></span></button>`}).join('')}).join('')||'<p style="color:var(--mute);padding:6px">Nothing matches.</p>')}
 function galEditor(){const g=G();if(!g){$('#g-ed').innerHTML='<p>No gadgets yet.</p>';return}
   const opts=v=>Object.keys(SIG).map(s=>`<option ${s===v?'selected':''}>${s}</option>`).join('');const used=usedCount(g.id),cp=CUR()||S.products[0];
-  $('#g-ed').innerHTML=`<h1 id="g-h">${esc(g.name||'Untitled gadget')}</h1><p class="sub">${used?`On the maps ${used}×`:'Not on any map yet'}</p>
+  $('#g-ed').innerHTML=`<input id="g-h" class="g-title" data-k="name" value="${esc(g.name)}" placeholder="Untitled gadget" aria-label="Gadget name" title="Click to rename"><p class="sub">${used?`On the maps ${used}×`:'Not on any map yet'}</p>
   <div class="fgrid"><div class="f wide"><div class="cats">${Object.keys(CAT).map(c=>`<button data-cat="${c}" aria-pressed="${g.cat===c}"><span class="sw" style="background:${CAT[c]}"></span>${c}</button>`).join('')}</div></div>
     <div class="f"><label for="gf-name">Name</label><input id="gf-name" data-k="name" value="${esc(g.name)}"></div>
     <div class="f"><label for="gf-model">Make / model</label><input id="gf-model" data-k="model" value="${esc(g.model)}"></div>
@@ -706,9 +723,12 @@ function galPreview(){const g=G();if(!g){$('#g-pv').innerHTML='';return}
   $('#g-pv').innerHTML=`<h2>Live card</h2><div class="stage">${cardHTML(n)}</div>
   <div class="reach">In Did I Do: <b>1 ${g.cat==='Content'?'content':'hardware'} item</b> (${rs(g.cat==='Content'?ctCost(n):g.cost)})${cabs.length?` + up to <b>${cabs.length} cable${cabs.length>1?'s':''}</b> when wired`:''}${g.draw?` · ${fmt(g.draw/(g.pf||.9))} VA`:''}.
   ${cabs.length?`<details><summary>Show cables</summary><table>${cabs.map(x=>`<tr><td>${esc(x.c.name)} · ${x.c.len} m<br><span style="font-size:11px">for ${esc(x.p.n)}</span></td><td class="num">${rs(x.c.cost)}</td></tr>`).join('')}</table></details>`:''}</div>`}
-function galCables(){$('#g-cab').innerHTML=`<h1>Cables ${info('The default cable for each port type. A wire drawn in Mapper becomes this cable in Did I Do; only the length changes, and cost scales with it.')}</h1>
-  <table class="ctab"><thead><tr><th>Signal</th><th>Default cable</th><th>Length (m)</th><th>Cost (₹)</th><th>Limit</th></tr></thead><tbody>${Object.keys(SIG).map(s=>{const f=FAM[SIG[s]],c=S.lib.cables[s];
-  return `<tr><td><span class="fam" style="border-top:3px ${f.dot?'dotted':'solid'} ${f.c};margin-right:8px"></span>${s}</td>${c?`<td><input data-cs="${s}" data-ck="name" value="${esc(c.name)}" aria-label="${s} cable"></td><td><input class="n" type="number" min="0" step="0.5" data-cs="${s}" data-ck="len" value="${c.len}" aria-label="${s} length"></td><td><input class="n" type="number" min="0" data-cs="${s}" data-ck="cost" value="${c.cost}" aria-label="${s} cost"></td><td>${LIMIT[s]?LIMIT[s][0]+' m':'—'}</td>`:'<td colspan="4" style="color:var(--mute)">Wireless — no cable</td>'}</tr>`}).join('')}</tbody></table>`}
+function galCables(){const own=S.lib.sigs||{},usedSig=sig=>S.lib.gadgets.some(g=>g.ports.some(q=>q.sig===sig));
+  const row=s=>{const f=FAM[SIG[s]]||FAM.da,c=S.lib.cables[s],alts=(S.lib.cx||[]).filter(x=>x.sig===s);
+    const head=`<tr><td><div class="sigc"><span class="fam" style="border-top:3px ${f.dot?'dotted':'solid'} ${f.c}"></span>${esc(s)}${own[s]?' <span class="own">yours</span>':''}${c?`<button class="cadd" data-cxadd="${esc(s)}" title="Add another ${esc(s)} cable">+ Add</button>`:''}</div></td>${c?`<td><input data-cs="${esc(s)}" data-ck="name" value="${esc(c.name)}" aria-label="${esc(s)} cable"></td><td><input class="n" type="number" min="0" step="0.5" data-cs="${esc(s)}" data-ck="len" value="${c.len}" aria-label="${esc(s)} length"></td><td><input class="n" type="number" min="0" data-cs="${esc(s)}" data-ck="cost" value="${c.cost}" aria-label="${esc(s)} cost"></td><td>${LIMIT[s]?LIMIT[s][0]+' m':'—'}</td>`:'<td colspan="4" style="color:var(--mute)">Wireless — no cable</td>'}<td><div class="cx">${own[s]&&!usedSig(s)?`<button class="del" data-sigdel="${esc(s)}" title="Delete this signal type">Delete</button>`:''}</div></td></tr>`;
+    return head+alts.map(x=>`<tr class="alt"><td>${esc(s)} · option</td><td><input data-cx="${esc(x.id)}" data-ck="name" value="${esc(x.name)}" aria-label="${esc(s)} cable option"></td><td><input class="n" type="number" min="0" step="0.5" data-cx="${esc(x.id)}" data-ck="len" value="${x.len}" aria-label="Length"></td><td><input class="n" type="number" min="0" data-cx="${esc(x.id)}" data-ck="cost" value="${x.cost}" aria-label="Cost"></td><td></td><td><div class="cx"><button data-cxdef="${esc(x.id)}" title="Make this the default ${esc(s)} cable">Make default</button><button class="del" data-cxdel="${esc(x.id)}" aria-label="Delete ${esc(x.name)}">×</button></div></td></tr>`).join('')};
+  $('#g-cab').innerHTML=`<div class="ctop"><h1>Cables ${info('Each signal has a default cable; a wire drawn in Mapper becomes it, and cost scales with length. Add more options per signal and pick one on any wire in Mapper. Enter saves a field; Ctrl+Z undoes.')}</h1><span class="sp"></span><span class="hint">Changes save as you type</span><button class="gbtn pri" id="g-newsig">+ New signal type</button></div>
+  <table class="ctab"><thead><tr><th>Signal</th><th>Cable</th><th>Length (m)</th><th>Cost (₹)</th><th>Limit</th><th></th></tr></thead><tbody>${Object.keys(SIG).map(row).join('')}</tbody></table>`}
 function galRender(){galList();const gd=GA.tab==='gadgets';$('#g-ed').hidden=!gd;$('#g-pv').hidden=!gd;$('#g-cab').hidden=gd;if(gd){galEditor();galPreview()}else galCables()}
 
 /* ---------- routing, badges ---------- */
@@ -975,6 +995,12 @@ document.addEventListener('click',e=>{
       S={v:4,project:name,start:Date.now(),lib,products:[{id:'p'+uid(),name:pn,map:{nodes:[],wires:[]},mat:[],tidy:true}],cur:'all',site:{db:30000,df:1,spare:.25},did:{d:{},it:{},o:{}},sel:lib.gadgets[0]?.id};
       save();m.hidden=true;homeStats();badges();toast(`${name} created. Open Mapper to start placing gadgets.`)});return}
   if(t.dataset.delprod){deleteProduct(t.dataset.delprod);return}
+  if(t.dataset.newg){const c=t.dataset.newg,id='g'+uid(),g2={id,name:'New '+(c==='Electronic gadgets'?'gadget':c==='Content'?'content':c.toLowerCase()+' gadget'),cat:c,model:'',spec:'',draw:0,supply:0,cost:0,mods:0,pf:.9,eff:1,phase:1,poeBudget:0,ports:[]};
+    if(c==='Content')g2.cm=[{k:'u'+uid(),l:'Units',u:'units',rate:0,def:1}];else g2.ports.push({id:id+'-ac-in',n:'AC in',sig:'AC power',dir:'in',req:true,spec:'230 V',plus:false});
+    S.lib.gadgets.push(g2);S.sel=id;GA.tab='gadgets';GA.back=route==='mapper'?'mapper':null;save();go('gallery');setTimeout(()=>$('#gf-name')?.select(),60);toast(`New ${c==='Electronic gadgets'?'electronics':c.toLowerCase()} gadget added. Name it and set its ports.`);return}
+  if(t.dataset.editcab){GA.tab='cables';GA.back=route==='mapper'?'mapper':null;save();go('gallery');return}
+  if(t.dataset.backmap){GA.back=null;go('mapper');return}
+  if(t.dataset.aimap){onAi&&onAi();return}
   if(t.dataset.place){const g=gad(t.dataset.place),p=CUR()||S.products[0],c=MC.T,vw=mvp.clientWidth||800,vh=mvp.clientHeight||500;
     const n={id:'n'+uid(),gid:g.id,x:Math.round((vw/2-c.x)/c.k-160+(Math.random()*60-30)),y:Math.round((vh/2-c.y)/c.k-120+(Math.random()*60-30)),extra:[]};
     if(route!=='mapper'){const b=boundsOf(p);n.x=Math.round(b.x0+40);n.y=Math.round(b.y1+80)}
@@ -995,10 +1021,11 @@ document.addEventListener('click',e=>{
     if(t.dataset.show){focusRef('n:'+t.dataset.show);return}
     if(t.dataset.col){const p=CUR(),n=nodeOf(p,t.dataset.col);n.col=!n.col;if(p.tidyOn)autoLayout(p);save();mapRender();return}
     if(t.dataset.colall){const p=CUR(),ns=[...M.multi].map(i=>nodeOf(p,i)),to=!ns.every(n=>n.col);ns.forEach(n=>n.col=to);save();mapRender();return}
+    if(t.dataset.wreset){const p=CUR(),w=p.map.wires.find(x=>x.id===t.dataset.wreset);if(w){delete w.cname;delete w.cost;save();mapRender();toast('Back to the default cable.')}return}
     if(t.dataset.rmw){const p=CUR();p.map.wires=p.map.wires.filter(w=>w.id!==t.dataset.rmw);M.sel=null;save();mapRender();toast('Wire removed. Its cable left Did I Do.');return}
     if(t.dataset.rmn){mapRemoveNodes([t.dataset.rmn]);toast('Removed from the map.');return}
     if(t.dataset.rmall){const k=M.multi.size;mapRemoveNodes([...M.multi]);toast(`${k} cards removed from the map.`);return}
-    if(t.dataset.edit){S.sel=t.dataset.edit;GA.tab='gadgets';save();go('gallery');return}
+    if(t.dataset.edit){S.sel=t.dataset.edit;GA.tab='gadgets';GA.back='mapper';save();go('gallery');return}
     if(t.id==='m-tidy'){const p=CUR();if(!p)return;setTidy(p,!p.tidyOn);mapRender();mapFit(true);toast(p.tidyOn?'Tidy layout on.':'Back to your own layout.');return}
     if(t.id==='m-mini'){const p=CUR();if(!p)return;setMini(p,!p.allCol);mapRender();mapFit(true);return}
     if(t.dataset.resetsize){const n=nodeOf(CUR(),t.dataset.resetsize);delete n.w;delete n.h;save();mapRender();return}
@@ -1019,6 +1046,21 @@ document.addEventListener('click',e=>{
   }
   if(route==='gallery'){const g=G();
     if(t.dataset.gt){GA.tab=t.dataset.gt;galRender();return}
+    if(t.dataset.cxadd){const sg=t.dataset.cxadd,b=S.lib.cables[sg]||{len:1,cost:0},id='cx'+uid();S.lib.cx.push({id,sig:sg,name:'New '+sg+' cable',len:b.len,cost:b.cost});save();galRender();const el=$(`[data-cx="${id}"][data-ck="name"]`);el?.focus();el?.select();return}
+    if(t.dataset.cxdel){const id=t.dataset.cxdel;S.lib.cx=S.lib.cx.filter(x=>x.id!==id);S.products.forEach(p=>p.map.wires.forEach(w=>{if(w.cab===id)delete w.cab}));save();galRender();toast('Cable option deleted. Wires using it went back to the default.');return}
+    if(t.dataset.cxdef){const x=S.lib.cx.find(y=>y.id===t.dataset.cxdef),d=S.lib.cables[x.sig],old={name:d.name,len:d.len,cost:d.cost};Object.assign(d,{name:x.name,len:x.len,cost:x.cost});Object.assign(x,old);save();galRender();toast(`${d.name} is now the default ${x.sig} cable.`);return}
+    if(t.dataset.sigdel){const sg=t.dataset.sigdel;delete S.lib.sigs[sg];delete SIG[sg];delete S.lib.cables[sg];S.lib.cx=S.lib.cx.filter(x=>x.sig!==sg);save();galRender();toast(`${sg} deleted.`);return}
+    if(t.id==='g-newsig'){modal(`<h2>New signal type</h2><p>For a connection MATRIX doesn’t know yet, like CAT6A, coax or optical audio. Ports on gadgets can then use it.</p>
+      <label for="ns-n">Signal name</label><input id="ns-n" placeholder="e.g. Coax RF">
+      <label for="ns-f">Wire group</label><select id="ns-f">${Object.entries(FAM).map(([k,f])=>`<option value="${k}" ${k==='av'?'selected':''}>${f.n} · ${f.d}</option>`).join('')}</select>
+      <label for="ns-c">Default cable</label><input id="ns-c" placeholder="e.g. RG6 coax cable">
+      <div class="mgrid"><div><label for="ns-l">Length (m)</label><input id="ns-l" type="number" min="0" step="0.5" value="5"></div><div><label for="ns-k">Cost (₹)</label><input id="ns-k" type="number" min="0" value="0"></div></div>
+      <p id="ns-e" style="color:#ff8a8a;margin:10px 0 0" hidden></p>
+      <div class="mrow"><button data-mx="cancel">Cancel</button><button data-mx="ok" class="pri">Add signal</button></div>`,m=>{
+        const n=$('#ns-n').value.trim(),f=$('#ns-f').value,err=x=>{const e=$('#ns-e');e.textContent=x;e.hidden=false};
+        if(!n)return err('Give the signal a name.');if(Object.keys(SIG).some(k=>k.toLowerCase()===n.toLowerCase()))return err(`${n} already exists.`);
+        S.lib.sigs=S.lib.sigs||{};S.lib.sigs[n]=f;SIG[n]=f;if(f!=='wl')S.lib.cables[n]={name:$('#ns-c').value.trim()||n+' cable',len:Math.max(0,+$('#ns-l').value||1),cost:Math.max(0,+$('#ns-k').value||0)};
+        save();m.hidden=true;galRender();toast(`${n} added. Pick it on any port in the gadget editor.`)});return}
     if(t.dataset.pick){S.sel=t.dataset.pick;GA.tab='gadgets';save();galRender();return}
     if(t.dataset.cat){g.cat=t.dataset.cat;if(g.cat==='Content'&&!g.cm)g.cm=[{k:'u'+uid(),l:'Units',u:'units',rate:0,def:1}];save();galRender();return}
     if(t.dataset.madd){g.cm=g.cm||[];g.cm.push({k:'u'+uid(),l:'New measure',u:'units',rate:0,def:1});save();galRender();return}
@@ -1050,12 +1092,19 @@ document.addEventListener('input',e=>{const t=e.target;
     return}
   if(t.id==='g-q'){GA.q=t.value;keep(galList);return}
   if(route==='gallery'){const g=G();
-    if(t.dataset.k){const num=['draw','supply','cost','mods','pf','eff','poeBudget','phase'].includes(t.dataset.k);g[t.dataset.k]=num?Math.max(0,+t.value||0):t.value;save();keep(()=>{galList();galPreview();$('#g-h').textContent=g.name||'Untitled gadget';$('#g-checks').innerHTML=checksHTML(g)});return}
+    if(t.dataset.k){const num=['draw','supply','cost','mods','pf','eff','poeBudget','phase'].includes(t.dataset.k);g[t.dataset.k]=num?Math.max(0,+t.value||0):t.value;save();keep(()=>{galList();galPreview();if(t.dataset.k==='name')[$('#g-h'),$('#gf-name')].forEach(x=>{if(x&&x!==t)x.value=g.name});$('#g-checks').innerHTML=checksHTML(g)});return}
     if(t.dataset.pk){const p=g.ports.find(x=>x.id===t.closest('.port').dataset.pid);p[t.dataset.pk]=t.value;if(t.dataset.pk==='sig')clean();save();
       if(t.dataset.pk==='sig')keep(galRender);else keep(()=>{galList();galPreview();$('#g-checks').innerHTML=checksHTML(g)});return}
     if(t.dataset.mk){const m=G().cm[+t.closest('.cmr').dataset.mi];m[t.dataset.mk]=['rate','def'].includes(t.dataset.mk)?Math.max(0,+t.value||0):t.value;save();keep(()=>{galPreview();$('#g-checks').innerHTML=checksHTML(G())});return}
+    if(t.dataset.cx){const x=S.lib.cx.find(y=>y.id===t.dataset.cx);if(x){x[t.dataset.ck]=t.dataset.ck==='name'?t.value:Math.max(0,+t.value||0);save()}return}
     if(t.dataset.cs){const c=S.lib.cables[t.dataset.cs];c[t.dataset.ck]=t.dataset.ck==='name'?t.value:Math.max(0,+t.value||0);save();return}}
-  if(t.id==='m-len'){const p=CUR(),w=p&&p.map.wires.find(x=>'w:'+x.id===M.sel);if(w){w.len=Math.max(.5,+t.value||0);save();redrawWires();badges()}return}
+  if(t.id==='m-len'||t.id==='m-cname'||t.id==='m-wcost'){const p=CUR(),w=p&&p.map.wires.find(x=>'w:'+x.id===M.sel);if(!w)return;
+    if(t.id==='m-len')w.len=Math.max(.5,+t.value||0);
+    if(t.id==='m-cname'){const v=t.value.trim();if(v)w.cname=v;else delete w.cname}
+    if(t.id==='m-wcost'){if(t.value==='')delete w.cost;else w.cost=Math.max(0,+t.value||0)}
+    save();redrawWires();badges();const c=cableOf(p,w);if(c){const el=$('#m-wc');if(el)el.textContent=rs(c.cost);const wc=$('#m-wcost');if(wc&&t!==wc)wc.placeholder=c.auto;const cu=$('#m-wcu');if(cu)cu.textContent=c.custom?' · custom':'';const rb=$('[data-wreset]');if(rb)rb.hidden=!c.custom}return}
+  if(t.id==='m-wcab'){const p=CUR(),w=p&&p.map.wires.find(x=>'w:'+x.id===M.sel);if(!w)return;if(t.value)w.cab=t.value;else delete w.cab;save();mapRender();return}
+  if(t.id==='m-wa'||t.id==='m-wb'){const p=CUR(),w=p&&p.map.wires.find(x=>'w:'+x.id===M.sel);if(!w)return;(t.id==='m-wa'?w.a:w.b).p=t.value;save();mapRender();toast('Wire moved to '+(portIn(p,(t.id==='m-wa'?w.a:w.b).n,t.value)?.n||'the new port')+'.');return}
   if(t.dataset.cq){const[nid,k]=t.dataset.cq.split('|'),p=CUR(),n=nodeOf(p,nid);n.cq=n.cq||{};n.cq[k]=Math.max(0,+t.value||0);save();const g=gad(n.gid),m=g.cm.find(x=>x.k===k);const c=t.closest('tr').querySelector('[data-cqc]');if(c)c.textContent=rs(cqv(n,m)*m.rate);$('#m-ctc').textContent=rs(ctCost(n));const el=mw.querySelector(`[data-node="${n.id}"]`);if(el)el.outerHTML=nodeHTML(p,n,gaps(p));return}
   if(t.id==='m-db'){S.site.db=Math.max(0,+t.value||0);save();return}
   if(t.id==='m-df'){S.site.df=Math.min(1,Math.max(.3,+t.value||1));save();return}
@@ -1066,7 +1115,7 @@ document.addEventListener('input',e=>{const t=e.target;
 });
 document.addEventListener('change',e=>{const id=e.target.id;
   if(e.target.dataset.host){const p=CUR(),n=nodeOf(p,e.target.dataset.host);n.host=e.target.value||undefined;save();mapRender();badges();return}
-  if(route==='estimator'){const t=e.target;if(t.dataset.einc!==undefined){S.est.common[+t.dataset.einc].inc=t.checked;save();estBar();return}if(id==='e-round'){S.est.round=t.checked;save();estRender();return}if(t.dataset.eprice||t.dataset.emg){estRender();return}return}if(e.target.dataset.cq){mapRender();return}if(id==='m-len')mapSide();if(['m-db','m-df','m-sp'].includes(id)){mapRender();}});
+  if(route==='estimator'){const t=e.target;if(t.dataset.einc!==undefined){S.est.common[+t.dataset.einc].inc=t.checked;save();estBar();return}if(id==='e-round'){S.est.round=t.checked;save();estRender();return}if(t.dataset.eprice||t.dataset.emg){estRender();return}return}if(e.target.dataset.cq){mapRender();return}if(['m-db','m-df','m-sp'].includes(id)){mapRender();}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#e-prev').hidden){$('#e-prev').hidden=true;return}if(e.key==='Escape'&&!$('#modal').hidden){$('#modal').hidden=true;return}if(!$('#intro').classList.contains('out'))return;if(e.target.matches('input,select,[contenteditable]'))return;const k=e.key.toLowerCase();
   if(route==='mapper'){
     if(e.key===' '){if(!M.space){M.space=true;mvp.classList.add('pan')}e.preventDefault();return}
@@ -1079,6 +1128,18 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#e-prev').hidde
   if(route==='did-i-do'){if(k==='t'||k==='escape')didGo('team');else if(k>='1'&&k<='8')didGo(ROLES[+k-1].k);else if(k==='d')didGo('dash');else if(k==='f')didFit(true)}
 });
 document.addEventListener('keyup',e=>{if(e.key===' '){M.space=false;mvp.classList.remove('pan')}});
+function histGo(dir){const from=dir<0?HU:HR,to=dir<0?HR:HU;if(!from.length){toast(dir<0?'Nothing to undo.':'Nothing to redo.');return}
+  to.push(HL);HL=from.pop();S=JSON.parse(HL);Object.keys(SIG).forEach(k=>{if(!SIG0.has(k)&&!(S.lib.sigs||{})[k])delete SIG[k]});Object.assign(SIG,S.lib.sigs||{});S.lib.cx=S.lib.cx||[];HT=0;M.sel=null;M.multi.clear();$('#m-pop').hidden=true;$('#modal').hidden=true;
+  _save0();show(route);badges();toast(dir<0?'Undone · Ctrl+Shift+Z to redo':'Redone')}
+document.addEventListener('keydown',e=>{
+  const k=(e.key||'').toLowerCase(),ed=e.target.closest?.('input,textarea,select,[contenteditable="true"],[contenteditable=""]');
+  if((e.ctrlKey||e.metaKey)&&!e.altKey&&(k==='z'||k==='y')){
+    if(ed||!$('#intro').classList.contains('out'))return; // text fields keep their own undo
+    if(document.getElementById('ai')&&!document.getElementById('ai').hidden)return;
+    e.preventDefault();e.stopPropagation();histGo(k==='y'||e.shiftKey?1:-1);return}
+  if(e.key==='Enter'&&!e.shiftKey&&e.target.matches?.('input:not([type=checkbox]):not([type=radio]):not([type=file])')&&!e.target.closest('#modal,#ai,#auth')&&e.target.id!=='g-q'){
+    e.preventDefault();e.target.blur();toast('Saved.')}
+},true);
 document.addEventListener('gesturestart',e=>e.preventDefault());
 
 /* ---------- intro ---------- */
@@ -1096,6 +1157,7 @@ else{
   at(1100+6*430+1700,endIntro);
 }
 intro.addEventListener('click',endIntro);addEventListener('keydown',()=>{if(!ended)endIntro()});
+onReady&&onReady({S:()=>S,gad,slug,uid,SIG,isHost,autoLayout,save,openProd,go,toast,loadXLSX,rs});
 window.MX={get S(){return S},openProd,estTotals,go,MC,extPos,boundsOf};
 
 }

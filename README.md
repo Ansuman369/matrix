@@ -5,8 +5,6 @@ Map · Analyze · Track · Route · Integrate · Xperience — the REDS console 
 **Stack:** Vite (static site) · Supabase (email + password login, Postgres, live updates) · hosted on Vercel.
 Vercel only serves static files. Nothing in this project is Vercel-specific, so it can move to Cloudflare Pages or Netlify without code changes.
 
-**Local mode (free, no setup):** with no Supabase keys configured, the app runs in local mode — data saves in that browser's local storage on that device only (no sign-in, no server, nothing to pay for). Add the Supabase env vars below any time to switch to shared cloud sync with sign-in; no code change needed.
-
 ---
 
 ## Setup (about 15 minutes)
@@ -32,6 +30,20 @@ Upload everything in this folder to your repo (the `.gitignore` already leaves o
 3. **Deploy.** If you add or change variables later, redeploy — Vite bakes them in at build time.
 
 Never use the `service_role` / secret key anywhere in this project.
+
+### 4. Build with AI (optional)
+The ✦ **Build with AI** button in the Mapper turns a brief (typed, or a PDF, image, Excel or CSV file) into products, cards and cables. It calls a Supabase Edge Function, so the AI key never reaches the browser.
+
+1. Get an API key at [console.anthropic.com](https://console.anthropic.com) (pay per use, billed separately from any Claude subscription). Set a monthly spend limit there.
+2. Supabase → **Edge Functions → Secrets**: add `ANTHROPIC_API_KEY`. Optional: `ANTHROPIC_MODEL` to change the model (default `claude-sonnet-5-5`).
+3. Deploy the function, either way:
+   - **Dashboard:** Edge Functions → **Deploy a new function → Via editor**, name it exactly `ai-map`, paste `supabase/functions/ai-map/index.ts`, deploy. Leave **Verify JWT** on.
+   - **CLI:** `npx supabase login`, `npx supabase link --project-ref <ref>`, `npx supabase functions deploy ai-map`.
+4. Nothing to change in Vercel.
+
+How it works: the brief and your Gallery go to the function; Claude plans the products using your gadgets and port ids; the app then checks every card and cable against MATRIX's rules (direction, matching signals, one cable per port, extra outlets only on ports that allow them) and shows a preview. Anything that breaks a rule is skipped and listed. Gadgets the AI adds that aren't in your Gallery are marked **new** — check their price and ports in the Gallery. After adding, the Gaps tab shows what is still unconnected.
+
+Limits: briefs up to 60,000 characters or an 8 MB file; Word files must be saved as PDF first; a very large brief may time out or come back too big, so split it by area.
 
 ### Run locally
 ```bash
@@ -69,7 +81,10 @@ src/auth.js             sign in, forgot password, set new password
 src/sync.js             load / save to Supabase with version checks, live updates
 src/supabase.js         Supabase client (reads the env variables)
 src/app.js              MATRIX itself: Gallery, Mapper, Estimator, Did I Do
+src/ai-mapper.js        Build with AI: brief upload, rule checks, preview
+supabase/functions/ai-map/index.ts   Edge Function that calls Claude
 src/assets/logo-data.js logo as a data URL for downloaded estimate documents
 src/styles/auth.css     sign-in screen, header chip, sync banner
+src/styles/ai.css       Build with AI dialog
 supabase/schema.sql     tables, row-level security, live updates
 ```
